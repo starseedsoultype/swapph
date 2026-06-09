@@ -64,6 +64,26 @@ function renderPhotoPreview() {
     selectedFiles.length >= 5 ? 'none' : 'flex';
 }
 
+function compressImage(file) {
+  return new Promise(resolve => {
+    const MAX_WIDTH = 1200;
+    const QUALITY = 0.8;
+    const img = new Image();
+    const reader = new FileReader();
+    reader.onload = e => { img.src = e.target.result; };
+    img.onload = () => {
+      const scale = Math.min(1, MAX_WIDTH / img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(blob => resolve(blob || file), 'image/jpeg', QUALITY);
+    };
+    img.onerror = () => resolve(file);
+    reader.readAsDataURL(file);
+  });
+}
+
 async function submitListing() {
   if (selectedFiles.length === 0) {
     showError(t('add.photos'));
@@ -104,7 +124,8 @@ async function submitListing() {
 
     const urls = [];
     for (let i = 0; i < selectedFiles.length; i++) {
-      const url = await uploadPhoto(listingId, selectedFiles[i], i);
+      const compressed = await compressImage(selectedFiles[i]);
+      const url = await uploadPhoto(listingId, compressed, i);
       urls.push(url);
     }
     await savePhotos(listingId, urls);

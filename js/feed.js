@@ -1,5 +1,7 @@
 let feedFilters = { category: 'all', type: 'all' };
 let feedData = [];
+let feedOffset = 0;
+const FEED_PAGE_SIZE = 20;
 
 function onAppReady() {
   renderCitySwitcher();
@@ -105,7 +107,45 @@ function renderFeedStats(users, listings) {
   el.textContent = `${users} ${t('stats.members')} · ${listings} ${t('stats.listings')}`;
 }
 
+function renderCardHTML(item, i) {
+  const photo = getFirstPhoto(item);
+  const typeLabel = getListingTypeLabel(item.type);
+  const daysLeft = item.available_until ? getDaysLeft(item.available_until) : null;
+  return `
+    <div class="card" data-id="${item.id}" style="animation-delay:${i * 50}ms">
+      <div class="card-photo">
+        ${photo
+          ? `<img src="${photo}" alt="${item.title}" loading="lazy">`
+          : `<div class="card-no-photo"></div>`
+        }
+        <span class="badge badge-${item.type}">${typeLabel}</span>
+        ${item.type === 'sale' && item.price ? `<span class="card-price">${item.price} ฿</span>` : ''}
+      </div>
+      <div class="card-body">
+        <h3 class="card-title">${item.title}</h3>
+        <div class="card-meta">
+          ${item.size ? `<span class="card-size">${item.size}</span>` : ''}
+          ${item.location ? `<span class="card-location">${item.location}</span>` : ''}
+        </div>
+        ${daysLeft !== null && daysLeft <= 7
+          ? `<p class="card-expires">${t('listing.available')} ${formatDate(item.available_until)}</p>`
+          : ''
+        }
+      </div>
+    </div>
+  `;
+}
+
+function attachCardListeners(grid) {
+  grid.querySelectorAll('.card').forEach(card => {
+    card.addEventListener('click', () => {
+      window.location.href = `listing.html?id=${card.dataset.id}`;
+    });
+  });
+}
+
 function renderFeed() {
+  feedOffset = 0;
   const grid = document.getElementById('feed-grid');
 
   if (!feedData.length) {
@@ -113,41 +153,42 @@ function renderFeed() {
     return;
   }
 
-  grid.innerHTML = feedData.map((item, i) => {
-    const photo = getFirstPhoto(item);
-    const typeLabel = getListingTypeLabel(item.type);
-    const daysLeft = item.available_until ? getDaysLeft(item.available_until) : null;
+  const batch = feedData.slice(0, FEED_PAGE_SIZE);
+  grid.innerHTML = batch.map((item, i) => renderCardHTML(item, i)).join('');
+  attachCardListeners(grid);
 
-    return `
-      <div class="card" data-id="${item.id}" style="animation-delay:${i * 50}ms">
-        <div class="card-photo">
-          ${photo
-            ? `<img src="${photo}" alt="${item.title}" loading="lazy">`
-            : `<div class="card-no-photo"></div>`
-          }
-          <span class="badge badge-${item.type}">${typeLabel}</span>
-          ${item.type === 'sale' && item.price ? `<span class="card-price">${item.price} ฿</span>` : ''}
-        </div>
-        <div class="card-body">
-          <h3 class="card-title">${item.title}</h3>
-          <div class="card-meta">
-            ${item.size ? `<span class="card-size">${item.size}</span>` : ''}
-            ${item.location ? `<span class="card-location">${item.location}</span>` : ''}
-          </div>
-          ${daysLeft !== null && daysLeft <= 7
-            ? `<p class="card-expires">${t('listing.available')} ${formatDate(item.available_until)}</p>`
-            : ''
-          }
-        </div>
-      </div>
-    `;
-  }).join('');
+  if (feedData.length > FEED_PAGE_SIZE) {
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-secondary btn-load-more';
+    btn.textContent = `${t('feed.load_more') || 'Показать ещё'} (${feedData.length - FEED_PAGE_SIZE})`;
+    btn.addEventListener('click', renderMoreFeed);
+    grid.appendChild(btn);
+  }
+}
 
-  grid.querySelectorAll('.card').forEach(card => {
+function renderMoreFeed() {
+  feedOffset += FEED_PAGE_SIZE;
+  const grid = document.getElementById('feed-grid');
+  document.querySelector('.btn-load-more')?.remove();
+
+  const batch = feedData.slice(feedOffset, feedOffset + FEED_PAGE_SIZE);
+  batch.forEach((item, i) => {
+    const temp = document.createElement('div');
+    temp.innerHTML = renderCardHTML(item, i);
+    const card = temp.firstElementChild;
     card.addEventListener('click', () => {
       window.location.href = `listing.html?id=${card.dataset.id}`;
     });
+    grid.appendChild(card);
   });
+
+  if (feedOffset + FEED_PAGE_SIZE < feedData.length) {
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-secondary btn-load-more';
+    btn.textContent = `${t('feed.load_more') || 'Показать ещё'} (${feedData.length - feedOffset - FEED_PAGE_SIZE})`;
+    btn.addEventListener('click', renderMoreFeed);
+    grid.appendChild(btn);
+  }
 }
 
 function shuffle(arr) {

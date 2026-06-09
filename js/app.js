@@ -82,8 +82,8 @@ function getStoredSession() {
     const raw = localStorage.getItem('swapph_session');
     if (!raw) return null;
     const s = JSON.parse(raw);
-    // basic expiry check (24h)
-    if (Date.now() - s.stored_at > 86400000) {
+    // basic expiry check (72h)
+    if (Date.now() - s.stored_at > 259200000) {
       clearSession();
       return null;
     }
