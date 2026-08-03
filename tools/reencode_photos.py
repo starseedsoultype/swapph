@@ -33,6 +33,7 @@ FULL_WIDTH, FULL_QUALITY = 1000, 80
 
 KEY = os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
 DRY_RUN = "--dry-run" in sys.argv
+CLEANUP = "--cleanup" in sys.argv
 
 if not KEY:
     sys.exit(
@@ -81,7 +82,53 @@ def upload(path, blob):
 BACKUP = os.path.join(os.path.dirname(__file__), "photo_urls_backup.json")
 
 
+def cleanup():
+    """Delete the pre-conversion originals.
+
+    Only removes a file when the row now points somewhere else, i.e. the
+    replacement really happened. Photos that were never converted (rows on
+    inactive listings) are left alone.
+    """
+    if not os.path.exists(BACKUP):
+        sys.exit(f"No backup at {BACKUP} — nothing to clean up.")
+
+    with open(BACKUP) as f:
+        old = json.load(f)
+
+    current = {
+        r["id"]: r["url"]
+        for r in request(f"{BASE}/rest/v1/listing_photos?select=id,url")
+    }
+
+    stale, kept = [], 0
+    for row in old:
+        now = current.get(row["id"])
+        if now and now != row["url"] and MARKER in row["url"]:
+            stale.append(row["url"].split(MARKER, 1)[1])
+        else:
+            kept += 1
+
+    print(f"{len(stale)} originals replaced and safe to delete, {kept} left alone")
+    if DRY_RUN or not stale:
+        return
+
+    for i in range(0, len(stale), 50):
+        batch = stale[i : i + 50]
+        request(
+            f"{BASE}/storage/v1/object/{BUCKET}",
+            method="DELETE",
+            body={"prefixes": batch},
+        )
+        print(f"deleted {i + len(batch)}/{len(stale)}")
+
+    print("done")
+
+
 def main():
+    if CLEANUP:
+        cleanup()
+        return
+
     rows = request(
         f"{BASE}/rest/v1/listing_photos"
         "?select=id,url,thumb_url,listings!inner(is_active)"
