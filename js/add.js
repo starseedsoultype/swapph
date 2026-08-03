@@ -64,22 +64,21 @@ function renderPhotoPreview() {
     selectedFiles.length >= 5 ? 'none' : 'flex';
 }
 
-function compressImage(file) {
+// Resize into a blob. Returns null if the browser can't produce the format.
+function resizeImage(file, maxWidth, mime, quality) {
   return new Promise(resolve => {
-    const MAX_WIDTH = 1200;
-    const QUALITY = 0.8;
     const img = new Image();
     const reader = new FileReader();
     reader.onload = e => { img.src = e.target.result; };
     img.onload = () => {
-      const scale = Math.min(1, MAX_WIDTH / img.width);
+      const scale = Math.min(1, maxWidth / img.width);
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(img.width * scale);
       canvas.height = Math.round(img.height * scale);
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob(blob => resolve(blob || file), 'image/jpeg', QUALITY);
+      canvas.toBlob(blob => resolve(blob || null), mime, quality);
     };
-    img.onerror = () => resolve(file);
+    img.onerror = () => resolve(null);
     reader.readAsDataURL(file);
   });
 }
@@ -122,13 +121,23 @@ async function submitListing() {
 
     const { id: listingId } = await createListing(listing);
 
-    const urls = [];
+    const photos = [];
     for (let i = 0; i < selectedFiles.length; i++) {
-      const compressed = await compressImage(selectedFiles[i]);
-      const url = await uploadPhoto(listingId, compressed, i);
-      urls.push(url);
+      const source = selectedFiles[i];
+
+      // Full size — shown when a listing is opened
+      const full = await resizeImage(source, 1200, 'image/jpeg', 0.8) || source;
+      const url = await uploadPhoto(listingId, full, i, 'jpg');
+
+      // Thumbnail — shown in the feed. Skipped if the browser has no WebP.
+      const thumb = await resizeImage(source, 400, 'image/webp', 0.75);
+      const thumbUrl = thumb && thumb.type === 'image/webp'
+        ? await uploadPhoto(listingId, thumb, i, 'webp', 'thumb')
+        : null;
+
+      photos.push({ url, thumb_url: thumbUrl });
     }
-    await savePhotos(listingId, urls);
+    await savePhotos(listingId, photos);
 
     tg.MainButton.hide();
     location.href = 'index.html';

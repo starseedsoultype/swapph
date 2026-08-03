@@ -40,7 +40,7 @@ async function getListings({ category, type, city } = {}) {
       id, title, category, type, price, size, condition,
       location, city, available_from, available_until,
       created_at, language,
-      listing_photos(url, order_index),
+      listing_photos(url, thumb_url, order_index),
       users(id, name, telegram_handle, avatar_url, created_at)
     `)
     .eq('is_active', true)
@@ -61,7 +61,7 @@ async function getListing(id) {
     .from('listings')
     .select(`
       *,
-      listing_photos(url, order_index),
+      listing_photos(url, thumb_url, order_index),
       users(id, telegram_id, name, telegram_handle, instagram, avatar_url, created_at)
     `)
     .eq('id', id)
@@ -95,7 +95,7 @@ async function closeListing(id) {
 async function getMyListings(userId) {
   const { data, error } = await getSupabase()
     .from('listings')
-    .select(`*, listing_photos(url, order_index)`)
+    .select(`*, listing_photos(url, thumb_url, order_index)`)
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
   if (error) throw error;
@@ -140,15 +140,16 @@ async function hasAnyListing(userId) {
 }
 
 // PHOTOS
-async function uploadPhoto(listingId, file, index) {
-  const ext = file.name.split('.').pop();
-  const fileName = `${index}_${Date.now()}.${ext}`;
+async function uploadPhoto(listingId, file, index, ext = 'jpg', prefix = 'p') {
+  const fileName = `${prefix}${index}_${Date.now()}.${ext}`;
   const path = `${listingId}/${fileName}`;
 
   const { error } = await getSupabase()
     .storage
     .from('listing-photos')
-    .upload(path, file, { contentType: file.type });
+    .upload(path, file, {
+      contentType: file.type || (ext === 'webp' ? 'image/webp' : 'image/jpeg')
+    });
   if (error) throw error;
 
   const { data } = getSupabase()
@@ -159,13 +160,14 @@ async function uploadPhoto(listingId, file, index) {
   return data.publicUrl;
 }
 
-async function savePhotos(listingId, urls) {
-  const photos = urls.map((url, i) => ({
+async function savePhotos(listingId, photos) {
+  const rows = photos.map((p, i) => ({
     listing_id: listingId,
-    url,
+    url: p.url,
+    thumb_url: p.thumb_url || null,
     order_index: i
   }));
-  const { error } = await getSupabase().from('listing_photos').insert(photos);
+  const { error } = await getSupabase().from('listing_photos').insert(rows);
   if (error) throw error;
 }
 
@@ -218,7 +220,7 @@ async function getMetrics(city = null) {
 
   // Recent listings — optionally filtered by city
   let recentQuery = sb.from('listings')
-    .select('id, title, type, city, created_at, listing_photos(url, order_index)')
+    .select('id, title, type, city, created_at, listing_photos(url, thumb_url, order_index)')
     .eq('is_active', true).eq('is_hidden', false)
     .order('created_at', { ascending: false }).limit(8);
   if (city) recentQuery = recentQuery.eq('city', city);

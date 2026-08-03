@@ -156,10 +156,11 @@ function getCategoryLabel(cat) {
   return t(`category.${cat}`);
 }
 
+// Feed uses the thumbnail. Older photos have none, so they fall back to full size.
 function getFirstPhoto(listing) {
   if (!listing.listing_photos?.length) return null;
   const sorted = [...listing.listing_photos].sort((a, b) => a.order_index - b.order_index);
-  return sorted[0].url;
+  return sorted[0].thumb_url || sorted[0].url;
 }
 
 document.addEventListener('DOMContentLoaded', initApp);
