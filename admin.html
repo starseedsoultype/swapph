@@ -340,6 +340,7 @@
     </div>
   </div>
 
+  <script src="js/cities.js?v=2"></script>
   <script>
     const ENDPOINT = 'https://aoasoksilellqvkfwcal.supabase.co/functions/v1/swapph-metrics';
     const ADMIN_ENDPOINT = 'https://aoasoksilellqvkfwcal.supabase.co/functions/v1/swapph-admin';
@@ -366,13 +367,8 @@
       return data;
     }
 
-    const CITY_META = {
-      phangan:   { name: 'Koh Phangan', emoji: '🌴' },
-      samui:     { name: 'Koh Samui',   emoji: '🏝️' },
-      bali:      { name: 'Bali',        emoji: '🌺' },
-      chiangmai: { name: 'Chiang Mai',  emoji: '🐘' },
-      danang:    { name: 'Da Nang',     emoji: '🌊' },
-    };
+    // Single source of truth — js/cities.js. Add a city there, it shows up here.
+    const CITY_META = CITIES;
 
     function renderDashboard(m) {
       const avg = m.listings.active > 0 ? (m.wants / m.listings.active).toFixed(1) : '—';

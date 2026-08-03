@@ -1,6 +1,6 @@
 const translations = {
   ru: {
-    'feed.title': 'Вещи на Пангане',
+    'feed.title': 'Вещи рядом',
     'feed.filter.all': 'Всё',
     'feed.filter.swap': 'Обмен',
     'feed.filter.sale': 'Продажа',
