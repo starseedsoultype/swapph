@@ -3,3 +3,6 @@ SWAPPH_TECHNICAL_DOC.md
 
 # OS
 .DS_Store
+
+# Backup of original photo links (local rollback only)
+tools/photo_urls_backup.json

@@ -78,6 +78,9 @@ def upload(path, blob):
     return f"{BASE}/storage/v1/object/public/{BUCKET}/{path}"
 
 
+BACKUP = os.path.join(os.path.dirname(__file__), "photo_urls_backup.json")
+
+
 def main():
     rows = request(
         f"{BASE}/rest/v1/listing_photos"
@@ -87,6 +90,16 @@ def main():
     print(f"{len(rows)} photos on active listings")
     if DRY_RUN:
         print("dry run, nothing will be written")
+
+    # Keep the original links so a bad run can be undone.
+    if not DRY_RUN and not os.path.exists(BACKUP):
+        with open(BACKUP, "w") as f:
+            json.dump(
+                [{"id": r["id"], "url": r["url"], "thumb_url": r.get("thumb_url")} for r in rows],
+                f,
+                indent=2,
+            )
+        print(f"original links saved to {BACKUP}")
 
     saved = done = skipped = failed = 0
 
