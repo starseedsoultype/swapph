@@ -356,6 +356,13 @@
       return new Date(str).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
     }
 
+    // Titles come from users, so they are text and never markup.
+    function esc(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
     async function fetchMetrics(password) {
       const res = await fetch(ENDPOINT, {
         method: 'POST',
@@ -420,22 +427,22 @@
           <div class="listing-row" style="${hidden ? 'opacity:0.45' : ''}">
             <a href="listing.html?id=${l.id}" target="_blank" style="display:flex;align-items:center;gap:14px;flex:1;min-width:0;text-decoration:none;color:inherit">
               <div class="listing-thumb">
-                ${photo ? `<img src="${photo}" alt="">` : ''}
+                ${photo ? `<img src="${esc(photo)}" alt="">` : ''}
               </div>
               <div class="listing-info">
-                <div class="listing-title-text">${l.title}${hidden ? ' <span style="font-size:10px;color:#c9848a">[hidden]</span>' : ''}</div>
+                <div class="listing-title-text">${esc(l.title)}${hidden ? ' <span style="font-size:10px;color:#c9848a">[hidden]</span>' : ''}</div>
                 <div class="listing-date">${formatDate(l.created_at)}</div>
               </div>
-              <span class="badge badge-${l.type} badge-sm">${l.type}</span>
+              <span class="badge badge-${esc(l.type)} badge-sm">${esc(l.type)}</span>
             </a>
-            <button class="btn-hide" data-id="${l.id}" data-hidden="${hidden}" onclick="toggleHide(this)">
+            <button class="btn-hide" data-id="${esc(l.id)}" data-hidden="${hidden}">
               ${hidden ? 'Show' : 'Hide'}
             </button>
           </div>
         `;
       }).join('');
 
-      // attach hide handlers
+      // One handler per button. Two of them would toggle twice and undo the click.
       document.querySelectorAll('.btn-hide').forEach(btn => {
         btn.addEventListener('click', () => toggleHide(btn));
       });

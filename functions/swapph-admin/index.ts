@@ -11,13 +11,14 @@ serve(async (req) => {
   }
 
   try {
-    const ADMIN_PASSWORD = Deno.env.get('SWAPPH_ADMIN_PASSWORD') || 'SwapPH2026'
+    // No fallback on purpose: with the secret missing the door stays shut.
+    const ADMIN_PASSWORD = Deno.env.get('SWAPPH_ADMIN_PASSWORD')
     const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
     const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 
     const { action, listingId, password } = await req.json()
 
-    if (password !== ADMIN_PASSWORD) {
+    if (!ADMIN_PASSWORD || password !== ADMIN_PASSWORD) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), {
         status: 401,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
