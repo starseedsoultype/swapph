@@ -129,14 +129,31 @@ async function addWant(listingId, userId) {
   if (error) throw error;
 }
 
+// A listing waiting for moderation still counts, otherwise a newcomer
+// could not press "Want" while their first item is being reviewed.
 async function hasAnyListing(userId) {
   const { count } = await getSupabase()
     .from('listings')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', userId)
-    .eq('is_active', true)
-    .eq('is_hidden', false);
+    .eq('is_active', true);
   return count > 0;
+}
+
+// Fire-and-forget: asks the admin bot to review a freshly posted listing.
+async function requestModeration(listingId) {
+  try {
+    await fetch(`${SUPABASE_URL}/functions/v1/swapph-moderate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${_accessToken}`
+      },
+      body: JSON.stringify({ listingId })
+    });
+  } catch (e) {
+    console.error('moderation request failed', e);
+  }
 }
 
 // PHOTOS

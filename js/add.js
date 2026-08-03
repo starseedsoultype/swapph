@@ -138,9 +138,14 @@ async function submitListing() {
       photos.push({ url, thumb_url: thumbUrl });
     }
     await savePhotos(listingId, photos);
+    await requestModeration(listingId);
 
     tg.MainButton.hide();
-    location.href = 'index.html';
+    if (tg.showAlert) {
+      tg.showAlert(t('add.pending'), () => { location.href = 'index.html'; });
+    } else {
+      location.href = 'index.html';
+    }
   } catch (e) {
     tg.MainButton.setText(t('add.publish'));
     tg.MainButton.enable();

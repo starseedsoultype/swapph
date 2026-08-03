@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""
+One-off: shrink existing SwapPH photos so they stop eating the free egress.
+
+For every photo on a listing that is still active it
+  1. builds a 400px WebP thumbnail  -> written to thumb_url (used by the feed)
+  2. re-encodes the full image as 1000px WebP -> replaces url (used by the carousel)
+
+Old files are left in storage, so nothing is lost if you want to roll back.
+Already-processed photos are skipped, so the script is safe to re-run.
+
+Usage:
+    SUPABASE_SERVICE_KEY='paste-service-role-key' python3 tools/reencode_photos.py
+    SUPABASE_SERVICE_KEY='...' python3 tools/reencode_photos.py --dry-run
+"""
+
+import io
+import json
+import os
+import sys
+import urllib.request
+import urllib.error
+
+from PIL import Image
+
+PROJECT = "aoasoksilellqvkfwcal"
+BASE = f"https://{PROJECT}.supabase.co"
+BUCKET = "listing-photos"
+MARKER = f"/{BUCKET}/"
+
+THUMB_WIDTH, THUMB_QUALITY = 400, 75
+FULL_WIDTH, FULL_QUALITY = 1000, 80
+
+KEY = os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
+DRY_RUN = "--dry-run" in sys.argv
+
+if not KEY:
+    sys.exit(
+        "Set SUPABASE_SERVICE_KEY first.\n"
+        "Supabase dashboard -> Project Settings -> API -> service_role key.\n\n"
+        "  SUPABASE_SERVICE_KEY='...' python3 tools/reencode_photos.py"
+    )
+
+
+def request(url, method="GET", body=None, headers=None, raw=False):
+    hdrs = {"apikey": KEY, "Authorization": f"Bearer {KEY}"}
+    hdrs.update(headers or {})
+    data = body
+    if body is not None and not isinstance(body, (bytes, bytearray)):
+        data = json.dumps(body).encode()
+        hdrs["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+    with urllib.request.urlopen(req) as res:
+        payload = res.read()
+    return payload if raw else (json.loads(payload) if payload else None)
+
+
+def fetch(url):
+    with urllib.request.urlopen(url) as res:
+        return res.read()
+
+
+def encode(data, width, quality):
+    img = Image.open(io.BytesIO(data))
+    img = img.convert("RGB")
+    if img.width > width:
+        height = round(img.height * width / img.width)
+        img = img.resize((width, height), Image.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, "WEBP", quality=quality, method=6)
+    return out.getvalue()
+
+
+def upload(path, blob):
+    url = f"{BASE}/storage/v1/object/{BUCKET}/{path}"
+    headers = {"Content-Type": "image/webp", "x-upsert": "true"}
+    request(url, method="POST", body=bytes(blob), headers=headers, raw=True)
+    return f"{BASE}/storage/v1/object/public/{BUCKET}/{path}"
+
+
+def main():
+    rows = request(
+        f"{BASE}/rest/v1/listing_photos"
+        "?select=id,url,thumb_url,listings!inner(is_active)"
+        "&listings.is_active=eq.true"
+    )
+    print(f"{len(rows)} photos on active listings")
+    if DRY_RUN:
+        print("dry run, nothing will be written")
+
+    saved = done = skipped = failed = 0
+
+    for i, row in enumerate(rows, 1):
+        url = row["url"]
+        if MARKER not in url:
+            skipped += 1
+            continue
+        if row.get("thumb_url"):
+            skipped += 1
+            continue
+
+        path = url.split(MARKER, 1)[1]
+        stem = path.rsplit(".", 1)[0]
+        label = path.split("/")[-1]
+
+        try:
+            original = fetch(url)
+            thumb = encode(original, THUMB_WIDTH, THUMB_QUALITY)
+            full = encode(original, FULL_WIDTH, FULL_QUALITY)
+
+            before = len(original)
+            after = len(thumb) + len(full)
+            saved += before - after
+
+            print(
+                f"[{i}/{len(rows)}] {label}  "
+                f"{before // 1024}K -> full {len(full) // 1024}K + thumb {len(thumb) // 1024}K"
+            )
+
+            if DRY_RUN:
+                done += 1
+                continue
+
+            thumb_url = upload(f"{stem}_thumb.webp", thumb)
+            full_url = upload(f"{stem}_full.webp", full)
+
+            request(
+                f"{BASE}/rest/v1/listing_photos?id=eq.{row['id']}",
+                method="PATCH",
+                body={"url": full_url, "thumb_url": thumb_url},
+                headers={"Prefer": "return=minimal"},
+            )
+            done += 1
+        except Exception as e:  # keep going, one bad photo must not stop the run
+            failed += 1
+            print(f"[{i}/{len(rows)}] {label}  FAILED: {e}")
+
+    print(
+        f"\ndone {done} · skipped {skipped} · failed {failed} · "
+        f"saved about {saved // 1024 // 1024} MB per full pass over the feed"
+    )
+
+
+if __name__ == "__main__":
+    main()
