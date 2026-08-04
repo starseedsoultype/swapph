@@ -92,6 +92,26 @@ async function closeListing(id) {
   return updateListing(id, { is_active: false });
 }
 
+async function reopenListing(id) {
+  return updateListing(id, { is_active: true });
+}
+
+// Deletion goes through an Edge Function: there are no DELETE policies,
+// and the storage files have to go too.
+async function deleteListing(id) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/swapph-delete-listing`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${_accessToken}`
+    },
+    body: JSON.stringify({ listingId: id })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to delete listing');
+  return data;
+}
+
 async function getMyListings(userId) {
   const { data, error } = await getSupabase()
     .from('listings')

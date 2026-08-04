@@ -122,7 +122,16 @@ function renderMyListings() {
           <button class="btn btn-close-listing" data-id="${item.id}">
             ${t('profile.close_listing')}
           </button>
-        ` : ''}
+        ` : `
+          <div class="my-listing-actions">
+            <button class="btn btn-reopen-listing" data-id="${item.id}">
+              ${t('profile.reopen_listing')}
+            </button>
+            <button class="btn btn-delete-listing" data-id="${item.id}">
+              ${t('profile.delete_listing')}
+            </button>
+          </div>
+        `}
       </div>
     `;
   }).join('');
@@ -133,6 +142,43 @@ function renderMyListings() {
       const idx = myListings.findIndex(l => l.id === btn.dataset.id);
       if (idx !== -1) myListings[idx].is_active = false;
       renderMyListings();
+    });
+  });
+
+  container.querySelectorAll('.btn-reopen-listing').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        await reopenListing(btn.dataset.id);
+        const idx = myListings.findIndex(l => l.id === btn.dataset.id);
+        if (idx !== -1) myListings[idx].is_active = true;
+        renderMyListings();
+      } catch (e) {
+        btn.disabled = false;
+        showError(e.message || t('error.generic'));
+      }
+    });
+  });
+
+  container.querySelectorAll('.btn-delete-listing').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.id;
+      const run = async () => {
+        btn.disabled = true;
+        try {
+          await deleteListing(id);
+          myListings = myListings.filter(l => l.id !== id);
+          renderMyListings();
+        } catch (e) {
+          btn.disabled = false;
+          showError(e.message || t('error.generic'));
+        }
+      };
+      if (tg.showConfirm) {
+        tg.showConfirm(t('profile.delete_listing_confirm'), ok => { if (ok) run(); });
+      } else if (confirm(t('profile.delete_listing_confirm'))) {
+        run();
+      }
     });
   });
 }

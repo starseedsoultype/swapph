@@ -585,7 +585,9 @@
   font-weight: 500;
 }
 
-.btn-close-listing {
+.btn-close-listing,
+.btn-reopen-listing,
+.btn-delete-listing {
   background: none;
   border: 1px solid var(--color-rose-light);
   border-radius: var(--radius-sm);
@@ -595,6 +597,24 @@
   cursor: pointer;
   width: auto;
   flex-shrink: 0;
+}
+
+/* Archive rows carry two actions, stacked so long titles keep their room */
+.my-listing-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-delete-listing {
+  border-color: var(--color-rose-light);
+  color: var(--color-rose, #b08878);
+}
+
+.btn-reopen-listing:disabled,
+.btn-delete-listing:disabled {
+  opacity: 0.5;
 }
 
 /* DASHBOARD */

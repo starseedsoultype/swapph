@@ -9,9 +9,15 @@ For every photo on a listing that is still active it
 Old files are left in storage, so nothing is lost if you want to roll back.
 Already-processed photos are skipped, so the script is safe to re-run.
 
+With --all it covers closed listings too. Their photos never reach the feed,
+but the owner still sees them in the archive on their profile, so they are
+re-encoded rather than dropped.
+
 Usage:
     SUPABASE_SERVICE_KEY='paste-service-role-key' python3 tools/reencode_photos.py
     SUPABASE_SERVICE_KEY='...' python3 tools/reencode_photos.py --dry-run
+    SUPABASE_SERVICE_KEY='...' python3 tools/reencode_photos.py --all
+    SUPABASE_SERVICE_KEY='...' python3 tools/reencode_photos.py --cleanup
 """
 
 import io
@@ -34,6 +40,7 @@ FULL_WIDTH, FULL_QUALITY = 1000, 80
 KEY = os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
 DRY_RUN = "--dry-run" in sys.argv
 CLEANUP = "--cleanup" in sys.argv
+ALL = "--all" in sys.argv  # include closed listings (owner sees them in Archive)
 
 if not KEY:
     sys.exit(
@@ -86,8 +93,8 @@ def cleanup():
     """Delete the pre-conversion originals.
 
     Only removes a file when the row now points somewhere else, i.e. the
-    replacement really happened. Photos that were never converted (rows on
-    inactive listings) are left alone.
+    replacement really happened. Photos that were never converted are left
+    alone, so running this before a conversion pass costs nothing.
     """
     if not os.path.exists(BACKUP):
         sys.exit(f"No backup at {BACKUP} — nothing to clean up.")
@@ -129,24 +136,32 @@ def main():
         cleanup()
         return
 
-    rows = request(
-        f"{BASE}/rest/v1/listing_photos"
-        "?select=id,url,thumb_url,listings!inner(is_active)"
-        "&listings.is_active=eq.true"
-    )
-    print(f"{len(rows)} photos on active listings")
+    query = f"{BASE}/rest/v1/listing_photos?select=id,url,thumb_url,listings!inner(is_active)"
+    if not ALL:
+        query += "&listings.is_active=eq.true"
+    rows = request(query)
+    print(f"{len(rows)} photos on {'all' if ALL else 'active'} listings")
     if DRY_RUN:
         print("dry run, nothing will be written")
 
-    # Keep the original links so a bad run can be undone.
-    if not DRY_RUN and not os.path.exists(BACKUP):
-        with open(BACKUP, "w") as f:
-            json.dump(
-                [{"id": r["id"], "url": r["url"], "thumb_url": r.get("thumb_url")} for r in rows],
-                f,
-                indent=2,
-            )
-        print(f"original links saved to {BACKUP}")
+    # Keep the original links so a bad run can be undone. Rows from an earlier
+    # pass stay untouched, new ones are appended — --cleanup reads this file to
+    # decide which originals are safe to delete.
+    if not DRY_RUN:
+        saved_rows = []
+        if os.path.exists(BACKUP):
+            with open(BACKUP) as f:
+                saved_rows = json.load(f)
+        known = {r["id"] for r in saved_rows}
+        fresh = [
+            {"id": r["id"], "url": r["url"], "thumb_url": r.get("thumb_url")}
+            for r in rows
+            if r["id"] not in known
+        ]
+        if fresh:
+            with open(BACKUP, "w") as f:
+                json.dump(saved_rows + fresh, f, indent=2)
+            print(f"{len(fresh)} more original links saved to {BACKUP}")
 
     saved = done = skipped = failed = 0
 
