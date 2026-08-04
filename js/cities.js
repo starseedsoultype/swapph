@@ -5,4 +5,5 @@ const CITIES = {
   bali:      { name: 'Bali',        emoji: '🌺' },
   chiangmai: { name: 'Chiang Mai',  emoji: '🐘' },
   danang:    { name: 'Da Nang',     emoji: '🌊' },
+  tbilisi:   { name: 'Tbilisi',     emoji: '🍷' },
 };
