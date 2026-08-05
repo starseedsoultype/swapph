@@ -39,7 +39,7 @@ async function getListings({ category, type, city } = {}) {
     .select(`
       id, title, category, type, price, size, condition,
       location, city, available_from, available_until,
-      created_at, language,
+      created_at, language, promoted_until,
       listing_photos(url, thumb_url, order_index),
       users(id, name, telegram_handle, avatar_url, created_at)
     `)
@@ -94,6 +94,22 @@ async function closeListing(id) {
 
 async function reopenListing(id) {
   return updateListing(id, { is_active: true });
+}
+
+// Asks the server for a Telegram Stars invoice link. The boost itself is
+// granted by the bot webhook after Telegram confirms the payment.
+async function createBoostInvoice(listingId) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/swapph-boost`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${_accessToken}`
+    },
+    body: JSON.stringify({ listingId })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to create invoice');
+  return data;
 }
 
 // Deletion goes through an Edge Function: there are no DELETE policies,

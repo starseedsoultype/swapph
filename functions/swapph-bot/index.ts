@@ -133,11 +133,53 @@ async function handleCallback(cb: any) {
   })
 }
 
+// Telegram Stars: the boost is granted here, on the server, never from the
+// client callback. Telegram expects an answer to pre_checkout within 10s.
+async function handleSuccessfulPayment(message: any) {
+  const sp = message.successful_payment
+  const [kind, listingId, days] = String(sp.invoice_payload || '').split(':')
+  if (kind !== 'boost' || !listingId) return
+
+  const until = new Date(Date.now() + Number(days || 7) * 86400_000).toISOString()
+
+  await db(`listings?id=eq.${listingId}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ promoted_until: until }),
+  })
+
+  await db('payments', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({
+      telegram_id: message.from?.id,
+      listing_id: listingId,
+      kind: 'boost',
+      stars: sp.total_amount,
+      charge_id: sp.telegram_payment_charge_id,
+    }),
+  })
+
+  await sendMessage(
+    message.chat.id,
+    `Объявление поднято наверх ленты на ${days} дней. Спасибо 🌴`,
+    '👗 Открыть SwapPH',
+  )
+}
+
 serve(async (req) => {
   if (req.method !== 'POST') return new Response('ok', { status: 200 })
 
   try {
     const update = await req.json()
+
+    if (update.pre_checkout_query) {
+      await tg('answerPreCheckoutQuery', {
+        pre_checkout_query_id: update.pre_checkout_query.id,
+        ok: true,
+      })
+      return new Response('ok', { status: 200 })
+    }
 
     if (update.callback_query) {
       await handleCallback(update.callback_query)
@@ -146,6 +188,11 @@ serve(async (req) => {
 
     const message = update.message
     if (!message) return new Response('ok', { status: 200 })
+
+    if (message.successful_payment) {
+      await handleSuccessfulPayment(message)
+      return new Response('ok', { status: 200 })
+    }
 
     const chatId = message.chat.id
     const isRu = (message.from?.language_code || 'ru') === 'ru'

@@ -599,7 +599,31 @@
   flex-shrink: 0;
 }
 
-/* Archive rows carry two actions, stacked so long titles keep their room */
+.card-promoted {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--color-text, #2c2c2c);
+  border-radius: var(--radius-sm);
+  padding: 3px 8px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.btn-boost-listing {
+  border-color: var(--color-rose-light);
+  color: var(--color-text-muted);
+}
+
+.my-listing-status {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Rows carry two actions, stacked so long titles keep their room */
 .my-listing-actions {
   display: flex;
   flex-direction: column;

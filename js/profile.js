@@ -119,9 +119,20 @@ function renderMyListings() {
           <span class="badge badge-${item.type} badge-sm">${t(`listing.${item.type}`)}</span>
         </div>
         ${item.is_active ? `
-          <button class="btn btn-close-listing" data-id="${item.id}">
-            ${t('profile.close_listing')}
-          </button>
+          <div class="my-listing-actions">
+            ${item.is_hidden ? `
+              <span class="my-listing-status">${t('profile.on_review')}</span>
+            ` : (item.promoted_until && new Date(item.promoted_until) > new Date()) ? `
+              <span class="my-listing-status">${t('profile.promoted_until')} ${formatDate(item.promoted_until)}</span>
+            ` : `
+              <button class="btn btn-boost-listing" data-id="${item.id}">
+                ${t('profile.boost_listing')}
+              </button>
+            `}
+            <button class="btn btn-close-listing" data-id="${item.id}">
+              ${t('profile.close_listing')}
+            </button>
+          </div>
         ` : `
           <div class="my-listing-actions">
             <button class="btn btn-reopen-listing" data-id="${item.id}">
@@ -142,6 +153,29 @@ function renderMyListings() {
       const idx = myListings.findIndex(l => l.id === btn.dataset.id);
       if (idx !== -1) myListings[idx].is_active = false;
       renderMyListings();
+    });
+  });
+
+  container.querySelectorAll('.btn-boost-listing').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        const { link } = await createBoostInvoice(btn.dataset.id);
+        // The bot grants the boost once Telegram confirms; here we only refresh.
+        tg.openInvoice(link, status => {
+          if (status === 'paid') {
+            setTimeout(async () => {
+              myListings = await getMyListings(currentUser.id);
+              renderMyListings();
+            }, 1500);
+          } else {
+            btn.disabled = false;
+          }
+        });
+      } catch (e) {
+        btn.disabled = false;
+        showError(e.message || t('error.generic'));
+      }
     });
   });
 

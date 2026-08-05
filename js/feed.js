@@ -119,6 +119,7 @@ function renderCardHTML(item, i) {
           : `<div class="card-no-photo"></div>`
         }
         <span class="badge badge-${item.type}">${typeLabel}</span>
+        ${isPromoted(item) ? `<span class="card-promoted">${t('listing.promoted')}</span>` : ''}
         ${item.type === 'sale' && item.price ? `<span class="card-price">${item.price} ฿</span>` : ''}
       </div>
       <div class="card-body">
@@ -200,11 +201,19 @@ function shuffle(arr) {
   return a;
 }
 
+function isPromoted(l) {
+  return l.promoted_until && new Date(l.promoted_until) > new Date();
+}
+
+// Paid boosts sit on top, then fresh items, then the rest. Each block is
+// shuffled so nobody keeps the same slot forever.
 function shuffleArray(arr) {
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const fresh = arr.filter(l => l.created_at >= weekAgo);
-  const older = arr.filter(l => l.created_at < weekAgo);
-  return [...shuffle(fresh), ...shuffle(older)];
+  const promoted = arr.filter(isPromoted);
+  const rest = arr.filter(l => !isPromoted(l));
+  const fresh = rest.filter(l => l.created_at >= weekAgo);
+  const older = rest.filter(l => l.created_at < weekAgo);
+  return [...shuffle(promoted), ...shuffle(fresh), ...shuffle(older)];
 }
 
 function getDaysLeft(dateStr) {
