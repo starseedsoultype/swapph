@@ -119,7 +119,9 @@ async function submitListing() {
       language: document.getElementById('lang-select').value || 'ru',
     };
 
-    const { id: listingId } = await createListing(listing);
+    // The database decides visibility: newcomers are queued, trusted users
+    // publish straight away (trigger listings_visibility).
+    const { id: listingId, is_hidden: needsReview } = await createListing(listing);
 
     const photos = [];
     for (let i = 0; i < selectedFiles.length; i++) {
@@ -138,11 +140,12 @@ async function submitListing() {
       photos.push({ url, thumb_url: thumbUrl });
     }
     await savePhotos(listingId, photos);
-    await requestModeration(listingId);
+    if (needsReview) await requestModeration(listingId);
 
     tg.MainButton.hide();
+    const note = needsReview ? t('add.pending') : t('add.published');
     if (tg.showAlert) {
-      tg.showAlert(t('add.pending'), () => { location.href = 'index.html'; });
+      tg.showAlert(note, () => { location.href = 'index.html'; });
     } else {
       location.href = 'index.html';
     }

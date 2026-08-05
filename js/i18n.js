@@ -2,6 +2,7 @@ const translations = {
   ru: {
     'feed.title': 'Вещи рядом',
     'add.pending': 'Объявление отправлено на проверку. Как только его посмотрят, оно появится в ленте и тебе придёт сообщение.',
+    'add.published': 'Готово, объявление уже в ленте.',
     'feed.filter.all': 'Всё',
     'feed.filter.swap': 'Обмен',
     'feed.filter.sale': 'Продажа',
@@ -78,6 +79,7 @@ const translations = {
   en: {
     'feed.title': 'Pre-loved finds',
     'add.pending': 'Your listing was sent for review. Once it is checked, it appears in the feed and you get a message.',
+    'add.published': 'Done, your listing is live in the feed.',
     'feed.filter.all': 'All',
     'feed.filter.swap': 'Swap',
     'feed.filter.sale': 'For sale',

@@ -74,7 +74,7 @@ async function createListing(listing) {
   const { data, error } = await getSupabase()
     .from('listings')
     .insert(listing)
-    .select('id')
+    .select('id, is_hidden')
     .single();
   if (error) throw error;
   return data;
