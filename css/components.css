@@ -732,3 +732,24 @@
 }
 
 .listing-no-photo { height: 280px; background: var(--color-rose-light); }
+
+/* Item that left the feed: sold, closed or still on review */
+.listing-gone {
+  text-align: center;
+  padding: 72px 28px;
+}
+
+.listing-gone-mark {
+  font-size: 38px;
+  margin-bottom: 16px;
+  opacity: 0.7;
+}
+
+.listing-gone-text {
+  color: var(--color-text-muted);
+  margin-bottom: 24px;
+}
+
+.btn-share {
+  margin-top: 18px;
+}

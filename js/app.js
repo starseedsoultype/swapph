@@ -2,6 +2,18 @@ const tg = window.Telegram?.WebApp;
 let currentUser = null; // { id, telegram_id, name, telegram_handle, ... }
 let currentCity = 'phangan';
 
+// Where the Mini App lives. Used to build shareable links to one item.
+const APP_LINK = 'https://t.me/alexakpg_BOT/swapph';
+const SHARE_PREFIX = 'i_';
+
+// A shared item link carries ?startapp=i_<listing id>.
+function resolveSharedListing() {
+  const param = tg?.initDataUnsafe?.start_param?.trim().toLowerCase();
+  if (!param || !param.startsWith(SHARE_PREFIX)) return null;
+  const id = param.slice(SHARE_PREFIX.length);
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) ? id : null;
+}
+
 function resolveCity() {
   const startParam = tg?.initDataUnsafe?.start_param?.toLowerCase().trim();
   if (startParam && CITIES[startParam]) return startParam;
@@ -57,6 +69,15 @@ async function initApp() {
       showError(e2.message || t('error.generic'));
       return;
     }
+  }
+
+  // Someone opened a shared item. Send them straight to it, but only now:
+  // before auth the listing page has no session and the database gives it
+  // nothing. The guard keeps the redirect from firing again on arrival.
+  const sharedId = resolveSharedListing();
+  if (sharedId && !location.pathname.endsWith('listing.html')) {
+    location.replace(`listing.html?id=${sharedId}&from=share`);
+    return;
   }
 
   // Resolve city: startapp param > localStorage > DB > default

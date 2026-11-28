@@ -1,13 +1,20 @@
 let listingData = null;
 let currentPhotoIndex = 0;
+let fromShare = false;
 
 function onAppReady() {
   setupNav('feed');
-  const id = new URLSearchParams(location.search).get('id');
+  const params = new URLSearchParams(location.search);
+  const id = params.get('id');
+  fromShare = params.get('from') === 'share';
   if (!id) { location.href = 'index.html'; return; }
 
   tg.BackButton.show();
-  tg.BackButton.onClick(() => history.back());
+  // A shared link has no history behind it, so Back would close the app.
+  tg.BackButton.onClick(() => {
+    if (fromShare) location.href = 'index.html';
+    else history.back();
+  });
 
   loadListing(id);
 }
@@ -18,12 +25,43 @@ async function loadListing(id) {
 
   try {
     listingData = await getListing(id);
+  } catch (e) {
+    renderGone();
+    return;
+  }
+
+  // Sold, closed or still waiting for review. The owner keeps seeing it,
+  // everyone else lands on a soft dead end with a way back to the feed.
+  const isOwner = listingData.user_id === currentUser.id;
+  if (!isOwner && (listingData.is_active === false || listingData.is_hidden === true)) {
+    renderGone();
+    return;
+  }
+
+  // Arrived by a shared link: move the person to the city the item is in,
+  // so the feed behind the card matches what they just opened.
+  if (fromShare && listingData.city && listingData.city !== currentCity) {
+    setCurrentCity(listingData.city);
+  }
+
+  try {
     const wantsCount = await getWantsCount(id);
     const alreadyWanted = await hasWanted(id, currentUser.id);
     renderListing(wantsCount, alreadyWanted);
   } catch (e) {
     container.innerHTML = `<p class="error-text">${t('error.generic')}</p>`;
   }
+}
+
+function renderGone() {
+  if (tg?.BackButton) tg.BackButton.hide();
+  document.getElementById('listing-container').innerHTML = `
+    <div class="listing-gone">
+      <div class="listing-gone-mark">🕊</div>
+      <p class="listing-gone-text">${t('listing.gone')}</p>
+      <a href="index.html" class="btn btn-primary">${t('listing.gone_feed')}</a>
+    </div>
+  `;
 }
 
 function renderListing(wantsCount, alreadyWanted) {
@@ -94,11 +132,27 @@ function renderListing(wantsCount, alreadyWanted) {
           ${d.users?.created_at ? `<span class="author-since">${t('listing.member_since')} ${formatMemberSince(d.users.created_at)}</span>` : ''}
         </div>
       </div>
+
+      <button class="btn btn-secondary btn-share" id="share-btn">${t('listing.share')}</button>
     </div>
   `;
 
   setupCarousel(photos);
   setupWantButton(d, alreadyWanted, wantsCount);
+  setupShareButton(d);
+}
+
+// Hands the item to Telegram's own share sheet, so it can go to any chat.
+function setupShareButton(listing) {
+  const btn = document.getElementById('share-btn');
+  if (!btn) return;
+
+  btn.addEventListener('click', () => {
+    const link = `${APP_LINK}?startapp=${SHARE_PREFIX}${listing.id}`;
+    const share = `https://t.me/share/url?url=${encodeURIComponent(link)}` +
+      `&text=${encodeURIComponent(listing.title)}`;
+    if (tg?.openTelegramLink) tg.openTelegramLink(share);
+  });
 }
 
 function renderContact(user) {
