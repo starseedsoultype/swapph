@@ -5,6 +5,7 @@ let currentCity = 'phangan';
 // Where the Mini App lives. Used to build shareable links to one item.
 const APP_LINK = 'https://t.me/alexakpg_BOT/swapph';
 const SHARE_PREFIX = 'i_';
+const SHARE_SEEN = 'swapph_shared_seen';
 
 // A shared item link carries ?startapp=i_<listing id>.
 function resolveSharedListing() {
@@ -73,11 +74,19 @@ async function initApp() {
 
   // Someone opened a shared item. Send them straight to it, but only now:
   // before auth the listing page has no session and the database gives it
-  // nothing. The guard keeps the redirect from firing again on arrival.
+  // nothing.
+  //
+  // Telegram keeps start_param for the whole time the app stays open, so
+  // this has to fire once and then let go. Without that, every way back to
+  // the feed reads the parameter again and throws the person onto the same
+  // item, and the app looks stuck on one card.
   const sharedId = resolveSharedListing();
-  if (sharedId && !location.pathname.endsWith('listing.html')) {
-    location.replace(`listing.html?id=${sharedId}&from=share`);
-    return;
+  if (sharedId && sessionStorage.getItem(SHARE_SEEN) !== sharedId) {
+    sessionStorage.setItem(SHARE_SEEN, sharedId);
+    if (!location.pathname.endsWith('listing.html')) {
+      location.replace(`listing.html?id=${sharedId}&from=share`);
+      return;
+    }
   }
 
   // Resolve city: startapp param > localStorage > DB > default
