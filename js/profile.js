@@ -111,13 +111,15 @@ function renderMyListings() {
     const photo = getFirstPhoto(item);
     return `
       <div class="my-listing-row">
-        <div class="my-listing-photo">
-          ${photo ? `<img src="${photo}" alt="">` : `<div class="no-photo-sm"></div>`}
-        </div>
-        <div class="my-listing-info">
-          <span class="my-listing-title">${item.title}</span>
-          <span class="badge badge-${item.type} badge-sm">${t(`listing.${item.type}`)}</span>
-        </div>
+        <a class="my-listing-open" href="listing.html?id=${item.id}">
+          <div class="my-listing-photo">
+            ${photo ? `<img src="${photo}" alt="">` : `<div class="no-photo-sm"></div>`}
+          </div>
+          <div class="my-listing-info">
+            <span class="my-listing-title">${item.title}</span>
+            <span class="badge badge-${item.type} badge-sm">${t(`listing.${item.type}`)}</span>
+          </div>
+        </a>
         ${item.is_active ? `
           <div class="my-listing-actions">
             ${item.is_hidden ? `
