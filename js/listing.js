@@ -142,17 +142,38 @@ function renderListing(wantsCount, alreadyWanted) {
   setupShareButton(d);
 }
 
-// Hands the item to Telegram's own share sheet, so it can go to any chat.
+// Hands the item to Telegram's own share dialog as a finished photo card.
+// Older apps have no such dialog, so they fall back to a plain link.
 function setupShareButton(listing) {
   const btn = document.getElementById('share-btn');
   if (!btn) return;
 
-  btn.addEventListener('click', () => {
-    const link = `${APP_LINK}?startapp=${SHARE_PREFIX}${listing.id}`;
-    const share = `https://t.me/share/url?url=${encodeURIComponent(link)}` +
-      `&text=${encodeURIComponent(listing.title)}`;
-    if (tg?.openTelegramLink) tg.openTelegramLink(share);
+  const canSharePrepared =
+    typeof tg?.shareMessage === 'function' && tg.isVersionAtLeast?.('8.0');
+
+  btn.addEventListener('click', async () => {
+    if (!canSharePrepared) { shareAsLink(listing); return; }
+
+    const label = btn.textContent;
+    btn.disabled = true;
+    try {
+      // A false callback means the person closed the dialog, which is a
+      // choice, not a failure. Only a thrown error falls back to the link.
+      tg.shareMessage(await prepareShare(listing.id));
+    } catch (e) {
+      shareAsLink(listing);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
   });
+}
+
+function shareAsLink(listing) {
+  const link = `${APP_LINK}?startapp=${SHARE_PREFIX}${listing.id}`;
+  const share = `https://t.me/share/url?url=${encodeURIComponent(link)}` +
+    `&text=${encodeURIComponent(listing.title)}`;
+  if (tg?.openTelegramLink) tg.openTelegramLink(share);
 }
 
 function renderContact(user) {

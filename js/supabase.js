@@ -192,6 +192,22 @@ async function requestModeration(listingId) {
   }
 }
 
+// Asks the server to build a ready photo card of this item and returns the
+// short id Telegram needs for its own share dialog.
+async function prepareShare(listingId) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/swapph-share`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${_accessToken}`
+    },
+    body: JSON.stringify({ listingId, lang: currentLang })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'share failed');
+  return data.id;
+}
+
 // PHOTOS
 async function uploadPhoto(listingId, file, index, ext = 'jpg', prefix = 'p') {
   const fileName = `${prefix}${index}_${Date.now()}.${ext}`;
