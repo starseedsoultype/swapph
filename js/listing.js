@@ -227,13 +227,6 @@ async function setupWantButton(listing, alreadyWanted, wantsCount) {
   btn.addEventListener('click', async () => {
     btn.disabled = true;
 
-    const canWant = await hasAnyListing(currentUser.id);
-    if (!canWant) {
-      btn.disabled = false;
-      showPostFirst();
-      return;
-    }
-
     try {
       await addWant(listing.id, currentUser.id);
       Promise.allSettled([notifyOwner(listing.users?.telegram_id, listing.title, currentUser.name)]);
@@ -249,13 +242,4 @@ async function setupWantButton(listing, alreadyWanted, wantsCount) {
       btn.disabled = false;
     }
   });
-}
-
-function showPostFirst() {
-  const section = document.getElementById('want-section');
-  const msg = document.createElement('p');
-  msg.className = 'post-first-msg';
-  msg.textContent = t('listing.post_first');
-  section.appendChild(msg);
-  setTimeout(() => msg.remove(), 3000);
 }
