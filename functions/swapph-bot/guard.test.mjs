@@ -1,0 +1,90 @@
+// node --test functions/swapph-bot/guard.test.mjs
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spamReason} from './spam-rules.mjs';
+import {guard, spamButton} from './guard.mjs';
+
+const SPAM = [
+  'ПРИГЛАШАЮ на не сложную деятельность 2-3 человека.\nОт 1150 долларов  в неделю стабильно и безопасно!!!!\nЗа подробностями пишите «+» @someone',
+  'ПРИГЛАШАЮ на удалённую деятельность 2-3 человека.\nОт 1150 долларов  в неделю стабильно и безопасно!!!!\nЗа подробностями пишите «+» @someone',
+];
+const NORMAL = [
+  'Продаю скейтборд Penny 22 дюйма, практически новый, отдам за 3000 бат.',
+  'Приглашаю на женский круг в пятницу, пишите в личку',
+  'Сдаю байк от 3000 бат в неделю',
+  'Отдам детские вещи даром, пишите + в комментариях',
+  'Ищу работу, доход от 500 долларов в месяц устроит',
+  'Приглашаю на йогу, оздоровительная деятельность для всех',
+];
+
+const chat = {id: -100, type: 'supergroup', username: 'baraholka_phangan'};
+const msg = (text, id = 1) => ({chat, message_id: id, from: {id: 7, first_name: 'L'}, text});
+
+function fakes() {
+  const rows = [], calls = [];
+  const reply = (data, status = 200) => ({ok: status < 300, status, json: async () => data});
+  const db = async (path, init = {}) => {
+    const q = new URLSearchParams(path.split('?')[1]);
+    const match = r => ['id', 'author_id'].every(k => !q.get(k) || String(r[k]) === q.get(k).slice(3)) &&
+      (!q.get('allowed') || r.allowed);
+    if (init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      if (rows.some(r => r.message_id === body.message_id)) return reply({}, 409);
+      const row = {id: rows.length + 1, deleted: false, allowed: false, ...body};
+      rows.push(row);
+      return reply([row]);
+    }
+    if (init.method === 'PATCH') {
+      rows.filter(match).forEach(r => Object.assign(r, JSON.parse(init.body)));
+      return reply(null);
+    }
+    return reply(rows.filter(match));
+  };
+  const tg = async (method, body) => {
+    calls.push([method, body]);
+    return reply({ok: true, result: {status: 'member'}});
+  };
+  return {rows, calls, deps: {db, tg, adminId: '1'}, did: m => calls.filter(c => c[0] === m).length};
+}
+
+test('два сообщения из барахолки ловятся', () => {
+  for (const t of SPAM) assert.equal(spamReason(msg(t)), 'набор в команду за доход', t);
+});
+
+test('обычные объявления не трогаются', () => {
+  for (const t of NORMAL) assert.equal(spamReason(msg(t)), undefined, t);
+});
+
+test('наблюдение: только письмо админу', async () => {
+  const f = fakes();
+  assert.equal(await guard(msg(SPAM[0]), {...f.deps, observe: true}), true);
+  assert.equal(f.did('deleteMessage'), 0);
+  assert.equal(f.did('banChatMember'), 0);
+  assert.equal(f.did('sendMessage'), 1);
+  await guard(msg(SPAM[0]), {...f.deps, observe: true});
+  assert.equal(f.did('sendMessage'), 1, 'повтор не присылается');
+});
+
+test('боевой режим удаляет, блокирует только кнопка', async () => {
+  const f = fakes();
+  await guard(msg(SPAM[0]), {...f.deps, observe: false});
+  assert.equal(f.did('deleteMessage'), 1);
+  assert.equal(f.did('banChatMember'), 0);
+  await spamButton({id: 'x', data: 'as:ban:1', from: {id: 1}}, f.deps);
+  assert.equal(f.did('banChatMember'), 1);
+});
+
+test('«Это не спам» возвращает текст и отпускает автора', async () => {
+  const f = fakes();
+  await guard(msg(SPAM[0]), {...f.deps, observe: false});
+  await spamButton({id: 'x', data: 'as:ok:1', from: {id: 1}}, f.deps);
+  assert.ok(f.calls.some(([m, b]) => m === 'sendMessage' && b.chat_id === -100));
+  assert.equal(await guard(msg(SPAM[1], 2), {...f.deps, observe: false}), false);
+});
+
+test('админов чата и карточки SwapPH не проверяем', async () => {
+  const f = fakes();
+  const adminTg = async () => ({json: async () => ({ok: true, result: {status: 'administrator'}})});
+  assert.equal(await guard(msg(SPAM[0]), {...f.deps, tg: adminTg}), false);
+  assert.equal(await guard({...msg(SPAM[0]), via_bot: {username: 'alexakpg_BOT'}}, f.deps), false);
+});

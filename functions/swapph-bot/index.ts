@@ -87,6 +87,11 @@ async function handleCallback(cb: any) {
     return
   }
 
+  if (data.startsWith('as:')) {
+    await spamButton(cb, { db, tg })
+    return
+  }
+
   const [action, listingId] = data.split(':')
   if (!listingId || (action !== 'ok' && action !== 'no')) {
     await tg('answerCallbackQuery', { callback_query_id: cb.id })
@@ -167,7 +172,51 @@ async function handleSuccessfulPayment(message: any) {
   )
 }
 
+import { guard, spamButton, CHAT } from './guard.mjs'
+
+function isMarket(m: any) {
+  return m.chat?.username?.toLowerCase() === CHAT && ['group', 'supergroup'].includes(m.chat.type)
+}
+
+// A failure in the spam guard must not stop the rest of the bot.
+async function checkSpam(m: any) {
+  try {
+    return await guard(m, { db, tg, adminId: ADMIN_ID })
+  } catch (e) {
+    console.error('spam guard', e)
+    return false
+  }
+}
+function seeksItem(value: string) {
+  const t = value.toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim()
+  if (!t || /(?:^|[^\p{L}])(?:продам|продаю|продаем|сдам|предлагаю|уже наш[её]л[аи]?|больше не ищу)(?=$|[^\p{L}])/u.test(t)) return false
+  if (/(?:ищу|ищем|нуж(?:ен|на|ны|но)|куплю|где (?:найти|купить))\s+(?:(?:хорош\p{L}*|опытн\p{L}*|срочно|недорог\p{L}*)\s+)*(?:работ|жиль|дом(?:ик)?(?:\s|$)|квартир|комнат|врач|водител|попутчик|мастер(?:а|\s)|психолог|нян|такси|билет|совет|контакт|человек|специалист|покупател|друз|компани|информаци|помощ|арендатор|подработ|учител|преподавател|тренер)/u.test(t)) return false
+  return /(?:^|[^\p{L}])(?:никто|кто(?:[ -]?(?:нибудь|то))?|вы|может)\s+(?:(?:тут|случайно|здесь|из вас|сейчас|может|не)\s+)*(?:продает|продаете|продают)(?=$|[^\p{L}])|(?:^|[^\p{L}])(?:куплю|ищу|ищем|разыскиваю|где (?:можно )?купить)\s+(?:[^\s]+\s*)?\p{L}|(?:^|[^\p{L}])(?:у кого|есть ли у кого)(?:[ -](?:нибудь|то))?.{0,45}на продажу/u.test(t)
+}
+async function digest(s:string) {
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
+ return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
+}
+async function marketReply(m:any) {
+ if(m.from?.is_bot || m.sender_chat || !seeksItem(m.text || m.caption || '')) return
+ const key={chat_id:m.chat.id,message_id:m.message_id}
+ const claim=await db('swapph_search_replies',{method:'POST',body:JSON.stringify(key)})
+ if(claim.status===409)return
+ if(!claim.ok)throw new Error('reservation failed')
+ const form=new FormData()
+ form.set('photo',APP_URL+'/assets/market-card.jpg')
+ form.set('chat_id',String(m.chat.id))
+ form.set('reply_parameters',JSON.stringify({message_id:m.message_id,allow_sending_without_reply:false}))
+ if(m.is_topic_message)form.set('message_thread_id',String(m.message_thread_id))
+ form.set('caption','Возможно, нужная вещь уже есть у кого-то рядом.')
+ form.set('reply_markup',JSON.stringify({inline_keyboard:[[{text:'Поискать в умной ленте',url:'https://t.me/alexakpg_BOT/swapph'}]]}))
+ const r=await fetch('https://api.telegram.org/bot'+BOT_TOKEN+'/sendPhoto',{method:'POST',body:form})
+ if(!r.ok){console.error('market photo',r.status);if(r.status===429){await db('swapph_search_replies?chat_id=eq.'+m.chat.id+'&message_id=eq.'+m.message_id,{method:'DELETE'});throw new Error('rate limit')}}
+}
+
 serve(async (req) => {
+  if(req.method==='POST' && req.headers.get('x-telegram-bot-api-secret-token')!==await digest('swapph-market-webhook-v1:'+BOT_TOKEN)) return new Response(null,{status:403})
+
   if (req.method !== 'POST') return new Response('ok', { status: 200 })
 
   try {
@@ -186,6 +235,13 @@ serve(async (req) => {
       return new Response('ok', { status: 200 })
     }
 
+    // A spammer can edit an innocent message into an ad, so edits are checked too.
+    const edited = update.edited_message
+    if (edited) {
+      if (isMarket(edited)) await checkSpam(edited)
+      return new Response('ok', { status: 200 })
+    }
+
     const message = update.message
     if (!message) return new Response('ok', { status: 200 })
 
@@ -194,6 +250,11 @@ serve(async (req) => {
       return new Response('ok', { status: 200 })
     }
 
+    if(isMarket(message)){
+      if(await checkSpam(message)) return new Response('ok')
+      try{await marketReply(message)}catch{return new Response(null,{status:503})}
+      return new Response('ok')
+    }
     const chatId = message.chat.id
     const isRu = (message.from?.language_code || 'ru') === 'ru'
 
