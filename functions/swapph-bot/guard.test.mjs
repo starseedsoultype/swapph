@@ -1,7 +1,7 @@
 // node --test functions/swapph-bot/guard.test.mjs
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spamReason} from './spam-rules.mjs';
+import {spamReason, AUTO} from './spam-rules.mjs';
 import {guard, spamButton} from './guard.mjs';
 
 const SPAM = [
@@ -87,4 +87,21 @@ test('админов чата и карточки SwapPH не проверяем
   const adminTg = async () => ({json: async () => ({ok: true, result: {status: 'administrator'}})});
   assert.equal(await guard(msg(SPAM[0]), {...f.deps, tg: adminTg}), false);
   assert.equal(await guard({...msg(SPAM[0]), via_bot: {username: 'alexakpg_BOT'}}, f.deps), false);
+});
+
+test('образцы 14.12: «начальник», u.s.d.t. с точками и SIP ловятся', () => {
+  for (const t of [
+    'выходи на связь, сведу с Михаилом, начальником',
+    'Покупаю u.s.d.t. при личной встерче. Предлагаю отличный курс.',
+    'BILLI TELL\nGSM / SIP без головняка\nНаправления: РФ, Мобильные\n2-3 этап SIP GSM 80$ МТС/БИЛАЙН/МЕГАФОН\nЛичного менеджера, Бота для пополнений, Мультисип, Тестовый доступ\n#РазрешеноАдминистрацией #ВнесёнДепозит\nПодключение и вопросы в ЛС @billi_tel #sip #gsm'
+  ]) assert.ok(AUTO.has(spamReason(msg(t))), t);
+});
+
+test('уборка, вопросы про симку и связь остаются', () => {
+  for (const t of [
+    'По уборке могу рекомендовать берманочку, 200 бат в час, +66 00 000 0000',
+    'Какая симка лучше на Пангане, МТС или Мегафон тут ловят?',
+    'Мой МТС и Билайн не принимают смс, кто знает как настроить GSM?',
+    'Выходи на связь, мы тебя потеряли!'
+  ]) assert.equal(spamReason(msg(t)), undefined, t);
 });
