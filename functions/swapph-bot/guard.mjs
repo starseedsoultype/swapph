@@ -3,8 +3,8 @@
 import {spamReason, AUTO} from './spam-rules.mjs';
 
 // true: бот только присылает находки админу и сам ничего не удаляет.
-// После пары дней наблюдения поставить false и выложить заново.
-export const OBSERVE_ONLY = true;
+// false (с 15.12.2026): причины из AUTO бот удаляет сам, остальные только присылает на проверку.
+export const OBSERVE_ONLY = false;
 
 export const CHAT = 'baraholka_phangan';
 const SELF_BOT = 'alexakpg_bot';
