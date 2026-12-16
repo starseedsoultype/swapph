@@ -357,7 +357,7 @@ async function getMetrics(city = null) {
 }
 
 // NOTIFICATIONS — fire and forget
-async function notifyOwner(ownerTelegramId, listingTitle, wanterName) {
+async function notifyOwner(ownerTelegramId, listingTitle, wanterName, wanterHandle) {
   try {
     await fetch(`${SUPABASE_URL}/functions/v1/swapph-notify`, {
       method: 'POST',
@@ -365,7 +365,7 @@ async function notifyOwner(ownerTelegramId, listingTitle, wanterName) {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${_accessToken}`
       },
-      body: JSON.stringify({ ownerTelegramId, listingTitle, wanterName })
+      body: JSON.stringify({ ownerTelegramId, listingTitle, wanterName, wanterHandle })
     });
   } catch (_) {}
 }

@@ -229,7 +229,14 @@ async function setupWantButton(listing, alreadyWanted, wantsCount) {
 
     try {
       await addWant(listing.id, currentUser.id);
-      Promise.allSettled([notifyOwner(listing.users?.telegram_id, listing.title, currentUser.name)]);
+      // The handle goes along so the owner can write back from the message
+      // itself. Until now they only learned that somebody was interested.
+      Promise.allSettled([notifyOwner(
+        listing.users?.telegram_id,
+        listing.title,
+        currentUser.name,
+        currentUser.telegram_handle
+      )]);
 
       btn.style.display = 'none';
       const contactBlock = document.getElementById('contact-block');
