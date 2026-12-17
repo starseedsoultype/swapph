@@ -1,19 +1,21 @@
 // Правила антиспама для @baraholka_phangan. За основу взяты правила бота PhanganHelp (чат @kophangan).
 // Причины из AUTO в боевом режиме бот удаляет сам, остальные только присылает на проверку.
-export const AUTO = new Set(['реклама VPN', 'реклама BIEDRONKA24', 'набор в команду за доход', 'продажа рекламы в чатах', 'реклама наркотиков', 'вербовка на мутный заработок', 'реклама SIP-телефонии', 'USDT с маскировкой', 'вакансия с лёгким доходом', 'поддельные документы']);
+export const AUTO = new Set(['реклама VPN', 'реклама BIEDRONKA24', 'набор в команду за доход', 'продажа рекламы в чатах', 'реклама наркотиков', 'вербовка на мутный заработок', 'реклама SIP-телефонии', 'USDT с маскировкой', 'вакансия с лёгким доходом', 'поддельные документы', 'подмененные буквы']);
 
 // Греческие и похожие знаки, которыми спамеры подменяют русские буквы.
-const GREEK = {α: 'а', ο: 'о', σ: 'о', κ: 'к', ρ: 'р', ε: 'е', π: 'п', '∏': 'п', λ: 'л', ω: 'ш', ɯ: 'ш', τ: 'т', χ: 'х', γ: 'у', μ: 'м', δ: 'д', '∂': 'д'};
-const LATIN = {a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у'};
+const GREEK = {α: 'а', ο: 'о', σ: 'о', κ: 'к', ρ: 'р', ε: 'е', π: 'п', '∏': 'п', λ: 'л', ω: 'ш', ɯ: 'ш', τ: 'т', χ: 'х', γ: 'у', μ: 'м', δ: 'д', '∂': 'д', β: 'в'};
+const LATIN = {a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у', u: 'и'};
+// Греческие, фонетические и «малые заглавные» буквы внутри русского слова: так прячутся от фильтров.
+const ODD = /[ɐ-ʯͰ-Ͽᴀ-ᵿ∏∂∆]/u;
 
-// Возвращает текст «обычными буквами» и число слов, где русские буквы смешаны с греческими.
+// Возвращает текст «обычными буквами» и число слов, где русские буквы смешаны с чужими значками.
 export function normalize(raw) {
   // NFKD раскладывает й и ё на букву и значок; значки и ударения убираем, поэтому й = и, ё = е.
   const lower = String(raw || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
   let disguised = 0;
   const text = lower.replace(/[\p{L}∏∂]+/gu, word => {
     if (!/[а-я]/u.test(word)) return word;
-    if ([...word].some(c => GREEK[c])) disguised++;
+    if (ODD.test(word)) disguised++;
     return [...word].map(c => GREEK[c] || LATIN[c] || c).join('');
   });
   return {text, disguised};
@@ -78,6 +80,8 @@ export function spamReason(message) {
   const quoted = message.quote?.text || '';
   const {text, disguised} = normalize(own + '\n' + quoted);
   if (!text.trim()) return;
+  if (disguised >= 3) return 'подмененные буквы';
+  if (/свеж\S{0,3} таиник/u.test(text)) return 'реклама наркотиков';
   if (DRUG.test(text) && OFFER.test(text) && text.length <= 250) return 'реклама наркотиков';
   if (twoOf(SHADY, text)) return 'вербовка на мутный заработок';
   if (/выходи на связь/u.test(text) && /сведу с/u.test(text) && text.length <= 200) return 'вербовка на мутный заработок';
@@ -105,7 +109,6 @@ export function spamReason(message) {
   if (twoOf(PROMO, text)) return 'продажа рекламы в чатах';
   if (COIN.test(text) && DEAL.test(text) && text.length <= 250) return 'покупка или продажа USDT';
   if (AD.test(text)) return 'реклама баз, крипты, дропов';
-  if (disguised >= 3) return 'подмененные буквы';
   if (VPN.test(text) && FREE.test(text) &&
       (PUSH.test(text) || message.external_reply || message.forward_origin)) return 'реклама VPN';
   if (/biedronka\s*24/u.test(text)) return 'реклама BIEDRONKA24';
