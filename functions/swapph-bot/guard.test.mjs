@@ -214,3 +214,16 @@ test('обычные сообщения про крипту, права, пер�
   for (const text of ['Куплю юсдт, напишите', 'Продам usdt за баты'])
     assert.ok(!AUTO.has(spamReason({text})), text);
 });
+
+test('образцы 23.12: крипто-команда и ссылка из иероглифов удаляются, ролик только на проверку', () => {
+  for (const x of [
+    'Ищу ещё одного-двух человек в команду для онлайн деятельности\nНаправление - цифровые активы\nДоход от 2000$ в неделю\nнужен криптокошелёк и 10-50$',
+    'ДАМ РАБОТУ ОНЛАЙН ‼️\nДоход: $400-900 / неделю\nпонимание сферы криптовалют\nСВЯЗЬ :@Orlovsky_Kirilll',
+    '佛.cc',
+  ]) assert.ok(AUTO.has(spamReason(msg(x))), x);
+  const video = {...msg(''), text: undefined, caption: 'для настроения', video: {}};
+  assert.equal(spamReason(video), 'видео «для настроения»');
+  assert.ok(!AUTO.has(spamReason(video)));
+  assert.equal(spamReason(msg('Включила музыку для настроения')), undefined);
+  assert.equal(spamReason(msg('Ищу в команду по уборке, доход 30000 бат')), undefined);
+});
