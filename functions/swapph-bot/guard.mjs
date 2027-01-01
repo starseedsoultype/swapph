@@ -1,6 +1,6 @@
 // Антиспам барахолки: что делать с найденным сообщением и с кнопками админа.
 // db и tg передаются снаружи, поэтому всё проверяется тестом без Telegram и базы.
-import {spamReason, AUTO} from './spam-rules.mjs';
+import {spamReason, fragmentKind, AUTO} from './spam-rules.mjs';
 
 // true: бот только присылает находки админу и сам ничего не удаляет.
 // false (с 15.12.2026): причины из AUTO бот удаляет сам, остальные только присылает на проверку.
@@ -36,7 +36,8 @@ export async function guard(message, {db, tg, adminId, observe = OBSERVE_ONLY}) 
   if (message.via_bot?.username?.toLowerCase() === SELF_BOT) return false;
   if (String(message.from?.id) === String(adminId)) return false;
   const reason = spamReason(message);
-  if (!reason) return false;
+  const kind = reason ? undefined : fragmentKind(message);
+  if (!reason && kind === undefined) return false;
 
   const author = message.sender_chat?.id ?? message.from?.id;
   const allowed = await db(`spam_log?author_id=eq.${author}&allowed=is.true&select=id&limit=1`);
@@ -50,23 +51,59 @@ export async function guard(message, {db, tg, adminId, observe = OBSERVE_ONLY}) 
     headers: {Prefer: 'return=representation'},
     body: JSON.stringify({
       chat_id: message.chat.id, message_id: message.message_id, author_id: author,
-      is_channel: !!message.sender_chat, name: nameOf(message), body: text, reason,
+      is_channel: !!message.sender_chat, name: nameOf(message), body: text, reason: reason || FRAGMENT + kind,
       thread_id: message.is_topic_message ? message.message_thread_id : null,
     }),
   });
   // Это сообщение уже разбирали (повтор от Telegram или правка).
-  if (created.status === 409) return true;
-  if (!created.ok) throw new Error('spam_log write failed');
-  const [row] = await created.json();
+  if (created.status === 409 && !reason) return false;
+  if (!created.ok && created.status !== 409) throw new Error('spam_log write failed');
+  // Но одно слово могли потом отредактировать в рекламу: такую запись разбираем заново.
+  const [row] = created.status === 409
+    ? await rewrite(db, message, {body: text, reason})
+    : await created.json();
+  if (!row) return true;
+  if (!reason) return fragments(message, author, {db, tg, adminId, observe});
 
   const quote = message.quote?.text ? '\nЦитата: ' + message.quote.text : '';
-  const body = 'Автор: ' + row.name + '\n\n' + (text + quote).slice(0, 1500) +
-    '\n\nhttps://t.me/' + message.chat.username + '/' + message.message_id;
+  const body = bodyOf(row, (text + quote).slice(0, 1500), message.chat.username);
+  await act(row, reason, body, {db, tg, adminId, observe: observe || !AUTO.has(reason)});
+  return true;
+}
 
-  if (observe || !AUTO.has(reason)) {
+const bodyOf = (row, text, chat) => 'Автор: ' + row.name + '\n\n' + text + '\n\nhttps://t.me/' + chat + '/' + row.message_id;
+
+// Слова по одному: строки с ними лежат в spam_log. Два разных слова от одного автора за 10 минут: убираем все.
+const FRAGMENT = 'кусок:';
+const WINDOW = 10 * 60 * 1000;
+
+async function fragments(message, author, {db, tg, adminId, observe}) {
+  const since = new Date(Date.now() - WINDOW).toISOString();
+  const res = await db(`spam_log?chat_id=eq.${message.chat.id}&author_id=eq.${author}` +
+    `&reason=like.${encodeURIComponent(FRAGMENT)}*&created_at=gte.${since}&select=*`);
+  if (!res.ok) throw new Error('spam_log read failed');
+  const recent = await res.json();
+  if (new Set(recent.map(r => r.reason)).size < 2) return false;
+  for (const row of recent.filter(r => !r.deleted))
+    await act(row, 'реклама наркотиков', bodyOf(row, row.body, message.chat.username), {db, tg, adminId, observe});
+  return true;
+}
+
+// Меняет причину и текст у записи, где лежало только одно слово. Другие записи не трогает.
+async function rewrite(db, message, patch) {
+  const res = await db(`spam_log?chat_id=eq.${message.chat.id}&message_id=eq.${message.message_id}` +
+    `&reason=like.${encodeURIComponent(FRAGMENT)}*&deleted=is.false`,
+    {method: 'PATCH', headers: {Prefer: 'return=representation'}, body: JSON.stringify(patch)});
+  if (!res.ok) throw new Error('spam_log write failed');
+  return res.json();
+}
+
+// Удаляет сообщение из строки журнала (или только спрашивает) и пишет админу.
+async function act(row, reason, body, {db, tg, adminId, observe}) {
+  if (observe) {
     await report(tg, adminId, 'Похоже на спам: ' + reason + '\n' + body + '\n\nЯ пока ничего не удаляла.',
       [['Удалить и заблокировать', 'as:kill:' + row.id], ['Это не спам', 'as:ok:' + row.id]]);
-    return true;
+    return;
   }
 
   if (await ok(await tg('deleteMessage', {chat_id: row.chat_id, message_id: row.message_id}))) {
@@ -77,7 +114,6 @@ export async function guard(message, {db, tg, adminId, observe = OBSERVE_ONLY}) 
     await report(tg, adminId, 'Не удалила (сообщения уже нет или у бота нет права удалять): ' + reason + '\n' + body,
       [['Удалить и заблокировать', 'as:kill:' + row.id], ['Это не спам', 'as:ok:' + row.id]]);
   }
-  return true;
 }
 
 const mark = (db, id, patch) => db(`spam_log?id=eq.${id}`, {

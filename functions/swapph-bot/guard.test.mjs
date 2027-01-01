@@ -1,7 +1,7 @@
 // node --test functions/swapph-bot/guard.test.mjs
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spamReason, AUTO} from './spam-rules.mjs';
+import {spamReason, fragmentKind, AUTO} from './spam-rules.mjs';
 import {guard, spamButton} from './guard.mjs';
 
 const SPAM = [
@@ -25,7 +25,9 @@ function fakes() {
   const reply = (data, status = 200) => ({ok: status < 300, status, json: async () => data});
   const db = async (path, init = {}) => {
     const q = new URLSearchParams(path.split('?')[1]);
-    const match = r => ['id', 'author_id'].every(k => !q.get(k) || String(r[k]) === q.get(k).slice(3)) &&
+    const like = q.get('reason')?.slice(5, -1);
+    const match = r => (!q.get('message_id') || r.message_id === Number(q.get('message_id').slice(3))) &&
+      (!q.get('deleted') || !r.deleted) && (!like || r.reason.startsWith(decodeURIComponent(like))) && ['id', 'author_id'].every(k => !q.get(k) || String(r[k]) === q.get(k).slice(3)) &&
       (!q.get('allowed') || r.allowed);
     if (init.method === 'POST') {
       const body = JSON.parse(init.body);
@@ -35,8 +37,9 @@ function fakes() {
       return reply([row]);
     }
     if (init.method === 'PATCH') {
-      rows.filter(match).forEach(r => Object.assign(r, JSON.parse(init.body)));
-      return reply(null);
+      const found = rows.filter(match);
+      found.forEach(r => Object.assign(r, JSON.parse(init.body)));
+      return reply(found);
     }
     return reply(rows.filter(match));
   };
@@ -277,4 +280,44 @@ test('доставка еды, имя Молли и вакансия в бата
     'https://example.com/essex-house'
   ]) assert.equal(spamReason(msg(t)), undefined, t);
   assert.equal(spamReason({...msg('Всем привет'), from: {id: 7, first_name: 'Молли'}}), undefined);
+});
+
+const say = (id, text, from = 7) => ({...msg(text, id), from: {id: from, first_name: 'L'}});
+
+test('слова по одному: два разных от одного автора удаляются все', async () => {
+  const f = fakes();
+  assert.equal(await guard(say(1, 'ммяяяу'), f.deps), false);
+  assert.equal(f.did('deleteMessage') + f.did('sendMessage'), 0);
+  assert.equal(await guard(say(2, 'ларрриса'), f.deps), true);
+  assert.equal(f.did('deleteMessage'), 2);
+  for (const [id, t] of [[3, 'Шы ииххи'], [4, 'га ррик'], [5, 'и к0 оо кс']]) assert.equal(await guard(say(id, t), f.deps), true, t);
+  assert.deepEqual(f.calls.filter(c => c[0] === 'deleteMessage').map(c => c[1].message_id), [1, 2, 3, 4, 5]);
+});
+
+test('одно мяу, повтор мяу и слова разных людей остаются', async () => {
+  const f = fakes();
+  assert.equal(await guard(say(1, 'мяяяу'), f.deps), false);
+  assert.equal(await guard(say(1, 'мяяяу'), f.deps), false);
+  assert.equal(await guard(say(2, 'мяяяу'), f.deps), false);
+  assert.equal(await guard(say(3, 'ларрриса', 8), f.deps), false);
+  for (const t of ['Лариса', 'лирика', 'кокос', 'мяу', 'Гарик']) assert.equal(fragmentKind(say(9, t)), undefined, t);
+  assert.equal(f.did('deleteMessage'), 0);
+});
+
+test('одно слово, отредактированное в рекламу, удаляется', async () => {
+  const f = fakes();
+  assert.equal(await guard(say(1, 'мяяяу'), f.deps), false);
+  assert.equal(await guard(say(1, SPAM[0]), f.deps), true);
+  assert.equal(f.did('deleteMessage'), 1);
+  assert.equal(await guard(say(1, SPAM[0]), f.deps), true);
+  assert.equal(f.did('deleteMessage'), 1);
+});
+
+test('скрины 1.01: реклама 18+ и «юsдт» с латинской буквой', () => {
+  for (const t of [
+    'Фантазировал как подруга жены стонала от тебя, а может твоя жена от другого при тебе, заходи ко мне или пиши, сам все увидишь',
+    'Фантазировал как бы подруга жены стонала  от тебя, все фантазий теперь ты можешь увидеть, заходи или пиши',
+    'Подскажите, кто может продать юsдт за наличные, напишите в личку, скамеры мимо'
+  ]) assert.ok(AUTO.has(spamReason(msg(t))), t);
+  assert.equal(spamReason(msg('Всю жизнь фантазировала о домике у моря, пиши, если знаешь такой')), undefined);
 });
